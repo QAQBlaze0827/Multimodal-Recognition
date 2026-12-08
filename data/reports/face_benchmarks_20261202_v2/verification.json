@@ -1,0 +1,55 @@
+{
+  "metric_combinations": 12,
+  "metric_reference": "scikit-learn 1.5.2",
+  "csv_rows": 1068,
+  "raw_hashes_verified": 1068,
+  "source_hashes_verified": 12,
+  "v1_v2_predictions_identical": true,
+  "previous_vexpression_unchanged": true,
+  "figures": {
+    "dataset_accuracy.png": [
+      1440,
+      864
+    ],
+    "dataset_macro_f1.png": [
+      1440,
+      864
+    ],
+    "kdef_f1.png": [
+      1440,
+      864
+    ],
+    "kdef_ferplus_confusion.png": [
+      1260,
+      900
+    ],
+    "kdef_legacy_corrected_confusion.png": [
+      1260,
+      900
+    ],
+    "kdef_recall.png": [
+      1440,
+      864
+    ],
+    "summary_table.png": [
+      1800,
+      576
+    ],
+    "vexpression_f1.png": [
+      1440,
+      864
+    ],
+    "vexpression_ferplus_confusion.png": [
+      1260,
+      900
+    ],
+    "vexpression_legacy_corrected_confusion.png": [
+      1260,
+      900
+    ],
+    "vexpression_recall.png": [
+      1440,
+      864
+    ]
+  }
+}

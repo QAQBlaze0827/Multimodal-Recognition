@@ -1,5 +1,22 @@
 # Multimodal-Recognition
 
+## KDEF 離線模型查核與比較（2026-12-02，已完成離線驗證）
+- ZIP 實際含 5,262 個項目、原始 KDEF 4,900 張；已保留完整解壓於 `data/datasets/kdef_original/extracted/`。只選原始 KDEF 正面四類，實際 560 張（每類140、70人、兩批），全部 Haar 有框。裁切與完整選取紀錄位於 `prepared_20261202_131030_856288/`；有框率不代表框品質或情緒正確率。
+- 新增 `scripts/compare_face_benchmarks.py`：沿用已釘選權重與正式 adapter，另外以已 Softmax 輸出的條件式正規化做離線修正對照；逐張核對 top-1、保存完整七／八類分數、耗時、無臉棄答與兩種分母。不產生 heuristic 結果，不覆寫舊報告。
+- 本次確認分支為 `codex/rpi-voice-companion`，保留既有未提交的 AGENTS、評估腳本與報告，不切分支、不 stage／commit／push。只新增離線資料整理與比較，不訓練、不改正式 `src/`、Pi／網頁／音訊功能。
+- 本機模型圖確認 Mini-Xception FP32 最後一層已是 Softmax；現行 adapter 截取四類後可能再做 Softmax，會扭曲分數。另以獨立離線修正流程驗證，保留正式行為及舊結果；不能先假定此問題造成分類低分。FERPlus 的索引、64x64 原始灰階輸入與一次 Softmax 符合官方模型說明。
+- 既有 Mini-Xception INT8 在 ONNX Runtime 1.17.3 CPU 載入時回報不支援 `ConvInteger(10)`；不可把 heuristic 成績當 INT8 成績。FERPlus INT8 本機未存在，本次未下載或量化。
+- 新增 `scripts/prepare_kdef_evaluation.py` 與 `tests/test_kdef_evaluation.py`：驗證 ZIP 路徑、同檔重跑核對雜湊、拒絕覆寫不同資料；只選原始 KDEF、四類、S 正面、A/B 批次。沿用 V_Expression 長邊640及固定 Haar 裁切；重複像素只標記、不刪除。資料集原始 ZIP 已由 `.gitignore` 的 `data/datasets/` 排除，沒有必要重複加入規則。KDEF 原圖與裁切不放公開報告，遵守官方非商業研究及禁止任意再散布限制。
+- 正式報告入口：`data/reports/face_benchmarks_20261202_v2/report.md`；`AUDIT_AND_RUN.md` 含九項查核、程式位置、選型分析、Windows完整命令及尚待處理問題。11張不含人臉圖表、精簡簡報表、逐張CSV、完整JSON、兩種分母metrics.csv、per_class.csv與verification.json皆在同目錄。v1及2026-11-24舊結果保留。
+- 實測V_Expression（508張、每類127）：Mini-Xception Accuracy 53.15%、Macro P/R/F1 65.71%/53.15%/47.83%；FERPlus 47.24%、57.38%/47.24%/39.60%。與舊報告所有508張top-1相同。
+- 實測KDEF（560張、每類140）：Mini-Xception答對383張，Accuracy 68.39%、Macro P/R/F1 76.55%/68.39%/67.84%；FERPlus答對435張，77.68%、86.98%/77.68%/77.15%。兩套資料皆100%有框，所以全部／有框分母的數值相同；不是100%情緒準確率或人工框正確率。每類錯誤、棄答及混淆矩陣完整保留。
+- Mini-Xception重複Softmax於V_Expression觸發234張、KDEF393張。離線修正只把原七類機率取四類後正規化，兩套資料top-1改變皆為0，準確率沒有因此提高；正式`src/video/model.py`未改，日後修正要驗證融合／門檻與顯示。FERPlus完整八類sad預測：V_Expression為126 neutral、1 happy；KDEF為96 sad、42 neutral、2 happy，與四類結果一致，非sad索引映射錯誤。
+- 另查出`src/video/capture.py`的Picamera2 `RGB888`再做RGB→BGR，與官方RGB888陣列已為BGR的契約不符。未改Pi程式；實機顏色／辨識影響待驗證。離線讀圖不經此路徑，不能用它解釋本次V_Expression低分。即時320x240、auto偵測與frame skip也不同於離線固定Haar640，不能把本表稱Pi現場準確率。
+- 選型結論：FERPlus在KDEF整體與Macro F1較好、V_Expression較差，支持保留候選但不支持全面優越。KDEF anger Recall僅42.14%（原模型48.57%）；需事先定義目標情境再測，不刪錯圖、不拿同一測試集反覆調參後宣稱獨立測試。分布／表情／裁切差異是待驗證假說，不宣稱已確定低分原因。
+- 驗證：新增9項、全專案Python unittest共65項通過；兩輪1,068張預測與分數相同、12組模型／分母的指標與scikit-learn一致；1,068原圖雜湊、12個來源程式／設定雜湊、舊V_Expression結果雜湊核對。KDEF重跑整理所得560筆框、crop及manifest完全一致，第二份`prepared_20261202_134908_941353/`保留。11張圖非空、抽查圖與主要圖表版面已檢視。新ZIP測試曾因Windows zipfile正規化反斜線而未涵蓋預期案例，已改查原始member名稱後通過；不是資料集錯誤。
+- 筆電CPU、2 intra-op/1 inter-op、預熱後ORT平均耗時：原模型約0.252ms、FERPlus約8.36ms（兩套資料接近）。不含找臉、讀檔、前處理、網路、模型載入，不是Pi FPS。實際cv2為4.11.0，環境另同時裝有opencv-python4.9及contrib4.11，已記錄但未清理；未變更相依。既有httpx棄用警告仍存在。
+- 未重訓、未啟動真實相機／麥克風／正式資料庫、未改正式功能或權重、未刪除任何使用者資料、未stage／commit／push。既有未追蹤的`evaluate_face_models.py`等仍是新腳本依賴，日後提交須一併確認；完整歷史訓練資料交集、近似查重、目標場景泛化與Pi實機效能仍未驗證。
+
 ## 專案概述
 多模態情緒辨識系統，即時分析 Webcam 臉部表情 + 麥克風語調，輸出 4 類情緒（neutral, happy, sad, anger）。支援 PC (Windows) 與 Raspberry Pi 5 部署。
 
@@ -365,3 +382,26 @@ python app.py --vision-only
 - 驗證：Python unittest 44 項通過（新增 3）；Node 即時／對話／統計／歷史／回放共 47 項通過（新增 7）。即時頁測試只補 fake DOM 的 attribute 方法，未改其原斷言。覆蓋三頁有效性一致、無效來源清空、非有限值 JSON 安全、未來資料與同時序、查詢無寫入、播放末尾／重播／調速、拖曳暫停、空／單筆／全無效資料、請求競爭、舊後端與錯誤恢復、中英位置與頁籤暫停、選單安全。git diff --check 通過；既有 httpx 棄用及缺字典模擬警告未處理。
 - Playwright 使用既有 Edge headless，在 `http://127.0.0.1:8014/` 的獨立後端以四筆合成資料驗證真實 HTTP／DOM、無訊號不列中性、只有音訊、低分數、間隔提醒、有來源但綜合無效、前後筆／播放末尾／切頁暫停、錯誤恢復與空資料；1440／375／320px 和中英均無 pageerror／橫向溢出，檢視桌面與手機截圖。測試腳本與截圖在 `output/playwright/`；資料庫在 Windows Temp `replay-preview-2a946dddfc9a4d4a8265eae61ca89df7/synthetic.db`，不是正式成效或真實辨識資料。
 - 未讀寫正式 emotion.db、未啟動相機／麥克風、未讀金鑰、未清理或刪除資料、未安裝套件、未操作 git add／commit／push／切換分支。Pi 尚待實機驗收；前後端須一起更新、重啟後端、強制重新整理網頁。回放仍載入整次 session，而歷史／統計受選定期間限制，跨期間數量可能不同；非常長的 session 尚未做串流／分段載入。選單筆數沿用 sessions API 原始筆數，異常未來紀錄被 timeline 排除時可能與實際載入筆數不同。不宣稱已新增使用者／模型分組或心理健康評估。
+
+## 臉部評估流程與小樣本診斷（2026-11-24）
+- 使用者要求提供老師可核對的實驗圖表，先做資料／標籤查核與評估流程驗證，不重訓或調整正式模型。新增 `scripts/evaluate_face_models.py`、`tests/test_face_evaluation.py`、`data/reports/face_evaluation_audit_20261124.md`，追加本節；維持 `codex/rpi-voice-companion`。原模型、推論、攝影機、音訊、前後端及資料庫未修改。
+- 實際載入本機權重核對：legacy 為 48x48 灰階 7 類，SHA-256 `cc3d71c2b35a08dbc1eef4cf2fb32e699ac9dea5f77e021367a41e9d8c887d23`；FERPlus 為 64x64 灰階 8 類，沿用模組內雜湊。原模型標籤順序由 Git 37c9e84 的 class_names 與既有相同權重採樣紀錄佐證；ONNX metadata 沒有類別名稱，完整舊訓練執行紀錄仍不足。原模型只接受已查核雜湊，兩模型均要求 ONNX，拒絕 heuristic fallback。
+- 評估使用正式 VideoEmotionModel.predict／FerPlusEmotionModel.predict 對同一批 BGR 人臉裁切圖推論，無找臉／時間平滑／融合。支援既有 local-session 或 image_path,label CSV；四類皆需有樣本，未知標籤、相同檔案雜湊、圖片讀取失敗或無效輸出停止，不默默排除或把其他情緒合併。舊模型條件式分數處理原樣保留，分數不作準確率解讀。
+- 以既有 session_20261018_190005_599916 的 12 張 crop（每類 3 張）實際重跑，逐張核對原雜湊，不將 gray 圖重複算入。legacy Accuracy 50.00%、Macro Precision 45.83%、Macro Recall 50.00%、Macro F1 45.40%；FERPlus 分別 66.67%、85.71%、66.67%、67.50%。這是曾用於診斷的小樣本擺拍目標標籤，不是新的獨立測試集、真實心情標註或 Pi 現場準確率，不足以宣稱 FERPlus 全面較佳。
+- 輸出比較表 PNG、兩份混淆矩陣、四類 F1 圖、逐張 CSV、含雜湊／backend／provider／套件版本及分數的 JSON；本次指定 --include-images 額外輸出本機照片圖組，固定每類／模型前兩筆正確與前兩筆錯誤，公開前需確認圖片許可。預設新建 `.cache/face_evaluation/<timestamp>/`，既有目錄拒絕覆寫；本次為 `20261124_120400_922201`。此目錄被 Git 忽略，照片不放進可提交報告。
+- 本機目前未見 data/datasets/fer；舊下載腳本將 PublicTest／PrivateTest 合入 val，與訓練腳本搭配有測試獨立性風險，未據此斷言已發生特定訓練資料洩漏。另有四類 map 對其他 FER2013 標籤未過濾的風險，本次未執行或修正該舊下載器。
+- 外部候選 KDEF：官方 70 人、兩次、7 類、5 角度；預計先正面四類，理論 560 張，實際下載／查重／裁切後才能確認數量。官方要求本人姓名／Email／機構註冊，尚未下載，不代填或繞過。資料為無眼鏡的控制光線擺拍，不能替代眼鏡／弱光／實機測試。非商業研究及圖片發表限制、來源連結與下一步分母定義見 audit 報告；不可將資料集圖片或裁切圖直接推到公開 repo。
+- 驗證：Python unittest 49 項通過（新增 5），實際 12 張雙模型 CPU 推論完成，檢視比較表與混淆矩陣圖；git diff --check 通過。未下載資料／安裝套件／改權重，未開相機麥克風或正式資料庫，未刪除使用者資料、git add／commit／push／切換分支。較大規模外部評估尚未完成；需使用者依官方程序取得 KDEF，或另行確認可用且授權清楚的資料集。
+
+## 免申請公開資料集：508 張臉部模型比較（2026-11-24）
+- 使用者因期限改要求不需申請的資料集，確認後採用 V_Expression v1（https://data.mendeley.com/datasets/9gr9cn3bbn/1，DOI 10.17632/9gr9cn3bbn.1），不再等待 KDEF。官方授權 CC BY 4.0，下載不需登入；保留作者、來源、授權與裁切修改說明。官方文字描述 168 人／1,176 張，但公開 API 本次實際列出 889 張、127 個人物編號，不能照網站描述虛報樣本數。
+- 新增 `scripts/prepare_vexpression_evaluation.py`、`tests/test_vexpression_preparation.py`；擴充前節未提交的 `scripts/evaluate_face_models.py`、`tests/test_face_evaluation.py`。僅研究評估腳本與文件變更，未改 `src/`、相機、音訊、融合、前後端、設定或權重；維持 `codex/rpi-voice-companion`。
+- 依官方檔名只取 E01 中性、E02 開心、E03 難過、E05 生氣，共 508 張、每類 127 張；其他類別不下載、不合併。原圖共約 873.8 MB（833.3 MiB），存於已被 Git 忽略的 `data/datasets/vexpression_v1/raw/`；官方 metadata 快照、URL、大小與 SHA-256 保存在同資料集目錄。508 張逐一核對官方雜湊，無完全相同檔案或解碼像素重複；未做近似圖片／完整舊訓練集查重。下載可重用已驗證原檔，失敗重試最多三次，錯誤既有檔拒絕覆寫，中斷 `.part` 保留、不刪除。
+- 本機強制 MediaPipe 初始化失敗，原因為既有套件資源路徑錯誤；在檢視情緒預測前固定用既有 Haar（scaleFactor=1.1、minNeighbors=5、minSize=36x36、最大框）。原圖等比例縮至長邊最多 640（INTER_AREA），同一框裁切給兩個模型；不調參挑分數。`prepared_20261124_122707_858909/` 含 crop、manifest、preparation.json；本次 508 張都有裁切，未找臉 0、解碼失敗 0。100% 有框不是人工框標註的偵測準確率，僅抽查照片圖組。
+- 評估維持兩個正式 adapter 的灰階／縮放／四類分數處理，CPUExecutionProvider、無融合／時間平滑；`--external-dataset` 要求準備紀錄、manifest 雜湊與數量一致，crop 雜湊也逐張核對。預設仍為 diagnostic，不能把先前 12 張自攝診斷改稱獨立測試。輸出含原模型／FERPlus 權重雜湊、評估與模型程式雜湊、套件版本、逐張預測及來源／裁切紀錄；另列找臉覆蓋率、全部非重複照片分母下的答對率。
+- 本次實際結果：legacy Accuracy 53.15%（270/508）、Macro Precision 65.71%、Macro Recall 53.15%、Macro F1 47.83%；FERPlus 47.24%（240/508）、57.38%、47.24%、39.60%。每類答對張數依 neutral/happy/sad/anger：legacy 111/106/44/9；FERPlus 127/95/0/18。FERPlus 在本批資料並未較佳，難過大量判中性；生氣 Precision=100% 不代表召回率高。未因結果差而改標籤、刪圖、換裁切或重訓。
+- 最終產物 `.cache/face_evaluation/vexpression_20261124_v2/` 有比較表、兩份混淆矩陣、各類 F1、CSV／JSON 與照片圖組；v1 保留。圖組固定每類按檔名取前兩張正確、前兩張錯誤，legacy 16 格、FERPlus 12 格，缺少某類正確／錯誤時不湊數。圖下注明作者、DOI、CC BY 4.0 連結及修改說明；兩圖可能重複用同一張照片，並非額外樣本。
+- `data/reports/vexpression_20261124/report.md` 提供可放入期末報告的中文摘要、五列數據、逐類解讀、方法／限制、重跑指令及圖片使用提醒；同資料夾放四張不含人臉的圖、predictions.csv、results.json。原圖與照片圖組仍留在忽略目錄，不默認推入公開 Git。前節 audit 文件追加新結果入口，不抹除早期診斷記錄。
+- 驗證：Python unittest 56 項通過；隨機合成標籤及本次 508 張實際預測的 Accuracy／Macro P/R/F1 與 scikit-learn 一致；原圖 SHA-256、程式雜湊及報告複本核對通過。圖組排版修正後重新跑同 508 張，v1/v2 預測與數值完全一致；檢視比較表、混淆矩陣、F1 與兩份照片圖組，無標題壓圖。既有 httpx 棄用警告未處理。
+- 結果是這批靜態照片、指定 Haar 裁切下的四類部署模型比較，不是官方七／八類成績、Pi 現場準確率、心理診斷或效能評測。每人四張，不能當成 508 位獨立受試者；本批未用於本次訓練／調參，但完整歷史訓練名單未逐張查重，未做統計顯著性檢定。若未來拿本批調參，應另留新測試集，不能持續以同一批當未見資料。
+- 未開相機／麥克風／正式資料庫、未安裝套件、未改正式模型或系統環境、未刪除任何使用者資料，未 git add／commit／push／切換分支。測試生成的暫存檔與中斷下載片段保留；沒有需要持續執行的訓練或評估工作。
